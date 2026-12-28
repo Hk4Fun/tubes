@@ -11,7 +11,7 @@ import (
 	"github.com/armon/go-socks5"
 	"github.com/getlantern/systray"
 
-	"golang.org/x/net/context"
+	"context"
 	"golang.org/x/net/proxy"
 )
 
