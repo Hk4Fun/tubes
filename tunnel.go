@@ -127,7 +127,11 @@ func (t *Tunnel) handleClicks() {
 		if t.Disabled {
 			log.Info("Enabling tunnel")
 			t.Disabled = false
-			go t.Listen()
+			go func() {
+				if err := t.Listen(); err != nil { //nolint:staticcheck // defensive: Listen never returns nil today
+					log.WithError(err).Error("listen failed")
+				}
+			}()
 			t.menu.Check()
 		} else {
 			log.Warn("Disabling tunnel")

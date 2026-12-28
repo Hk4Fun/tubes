@@ -42,7 +42,9 @@ func main() {
 			for _, s := range sc {
 				s.Finalize()
 				s.systray() // Add the menu item before tunneling so connection indicators show correctly.
-				s.Tunnel()
+				if err := s.Tunnel(); err != nil {
+					logrus.WithField("ssh", s.Name).WithError(err).Error("tunnel setup failed")
+				}
 			}
 		},
 		func() { // OnExit
@@ -72,7 +74,9 @@ func restart(sc []*SSH) []*SSH {
 	for _, s := range sc {
 		s.Finalize()
 		s.systray()
-		s.Tunnel()
+		if err := s.Tunnel(); err != nil {
+			log.WithField("ssh", s.Name).WithError(err).Error("tunnel setup failed")
+		}
 	}
 
 	return sc

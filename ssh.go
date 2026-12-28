@@ -98,14 +98,22 @@ func (s *SSH) Tunnel() error {
 		t.SSH = s
 		t.Finalize()
 		log.WithField("tunnel", t).Debug("tunnel")
-		go t.Listen()
+		go func() {
+			if err := t.Listen(); err != nil { //nolint:staticcheck // defensive: Listen never returns nil today
+				log.WithError(err).Error("tunnel listen failed")
+			}
+		}()
 	}
 
 	for _, p := range s.SOCKS5s {
 		p.SSH = s
 		p.Finalize()
 		log.WithField("SOCKS5", p).Debug("SOCKS5")
-		go p.Listen()
+		go func() {
+			if err := p.Listen(); err != nil { //nolint:staticcheck // defensive: Listen never returns nil today
+				log.WithError(err).Error("SOCKS5 listen failed")
+			}
+		}()
 	}
 
 	return nil

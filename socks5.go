@@ -146,7 +146,11 @@ func (s *SOCKS5) handleClicks() {
 		if s.Disabled {
 			log.Info("Enabling tunnel")
 			s.Disabled = false
-			go s.Listen()
+			go func() {
+				if err := s.Listen(); err != nil { //nolint:staticcheck // defensive: Listen never returns nil today
+					log.WithError(err).Error("listen failed")
+				}
+			}()
 			s.menu.Check()
 		} else {
 			log.Warn("Disabling tunnel")
