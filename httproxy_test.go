@@ -50,7 +50,9 @@ func TestHandleHTTP(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Test", "yes")
 		w.WriteHeader(http.StatusTeapot)
-		w.Write([]byte("hello from backend"))
+		if _, err := w.Write([]byte("hello from backend")); err != nil {
+			t.Errorf("writing backend response: %v", err)
+		}
 	}))
 	defer backend.Close()
 
@@ -136,7 +138,8 @@ func newEchoServer(t *testing.T) (addr string, closeFn func()) {
 			}
 			go func(c net.Conn) {
 				defer c.Close() //nolint:errcheck // teardown
-				io.Copy(c, c)
+				// Copy errors are expected when the client disconnects.
+				_, _ = io.Copy(c, c)
 			}(c)
 		}
 	}()
@@ -157,7 +160,9 @@ func TestHandleTunneling(t *testing.T) {
 		t.Fatalf("dialing proxy: %v", err)
 	}
 	defer conn.Close() //nolint:errcheck // teardown
-	conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatalf("setting deadline: %v", err)
+	}
 
 	if _, err := fmt.Fprintf(conn, "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n"); err != nil {
 		t.Fatalf("writing CONNECT request: %v", err)
@@ -195,7 +200,9 @@ func TestHandleTunnelingDialerError(t *testing.T) {
 		t.Fatalf("dialing proxy: %v", err)
 	}
 	defer conn.Close() //nolint:errcheck // teardown
-	conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatalf("setting deadline: %v", err)
+	}
 
 	if _, err := fmt.Fprintf(conn, "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n"); err != nil {
 		t.Fatalf("writing CONNECT request: %v", err)

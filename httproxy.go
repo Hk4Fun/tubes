@@ -9,6 +9,8 @@ import (
 
 	"context"
 	"golang.org/x/net/proxy"
+
+	"github.com/Sirupsen/logrus"
 )
 
 type httProxy struct {
@@ -84,7 +86,10 @@ func (p *httProxy) handleHTTP(w http.ResponseWriter, req *http.Request) {
 	defer resp.Body.Close() //nolint:errcheck // response is done; nothing to act on
 	copyHeader(w.Header(), resp.Header)
 	w.WriteHeader(resp.StatusCode)
-	io.Copy(w, resp.Body)
+	if _, err := io.Copy(w, resp.Body); err != nil {
+		// Headers are already sent; the only recourse is to log.
+		logrus.WithError(err).Error("copying proxy response")
+	}
 }
 
 func copyHeader(dst, src http.Header) {

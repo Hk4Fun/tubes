@@ -73,7 +73,9 @@ func (s *SSH) Connect() error {
 
 func (s *SSH) NewSession() (*ssh.Session, error) {
 	if s.Client == nil {
-		s.Connect()
+		if err := s.Connect(); err != nil {
+			return nil, err
+		}
 	}
 	return s.Client.NewSession()
 }

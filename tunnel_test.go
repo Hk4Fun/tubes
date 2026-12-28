@@ -58,12 +58,18 @@ func TestPlumb(t *testing.T) {
 	a1, a2 := net.Pipe()
 	b1, b2 := net.Pipe()
 	for _, c := range []net.Conn{a1, a2, b1, b2} {
-		c.SetDeadline(deadline)
+		if err := c.SetDeadline(deadline); err != nil {
+			t.Fatalf("setting deadline: %v", err)
+		}
 	}
 
 	plumb(a2, b2)
 
-	go func() { a1.Write([]byte("pong")) }()
+	go func() {
+		if _, err := a1.Write([]byte("pong")); err != nil {
+			t.Errorf("writing pong: %v", err)
+		}
+	}()
 	buf := make([]byte, 4)
 	if _, err := io.ReadFull(b1, buf); err != nil {
 		t.Fatalf("reading a1->b1: %v", err)
@@ -72,7 +78,11 @@ func TestPlumb(t *testing.T) {
 		t.Errorf("a1->b1 = %q, want %q", got, "pong")
 	}
 
-	go func() { b1.Write([]byte("ping")) }()
+	go func() {
+		if _, err := b1.Write([]byte("ping")); err != nil {
+			t.Errorf("writing ping: %v", err)
+		}
+	}()
 	buf = make([]byte, 4)
 	if _, err := io.ReadFull(a1, buf); err != nil {
 		t.Fatalf("reading b1->a1: %v", err)

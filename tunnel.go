@@ -52,7 +52,7 @@ func (t *Tunnel) Finalize() {
 	}
 }
 
-func (t *Tunnel) Listen() (err error) {
+func (t *Tunnel) Listen() (err error) { //nolint:staticcheck // blocks forever; only returns on error (intentional)
 	if t.Disabled {
 		return TunnelDisabledError{}
 	}

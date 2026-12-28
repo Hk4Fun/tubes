@@ -58,7 +58,7 @@ func (s *SOCKS5) Finalize() {
 	s.HTTP = "127.0.0.1:" + s.HTTP
 }
 
-func (s *SOCKS5) Listen() (err error) {
+func (s *SOCKS5) Listen() (err error) { //nolint:staticcheck // blocks forever; only returns on error (intentional)
 	log := logrus.WithField("method", "SOCKS5.Listen")
 
 	if s.Disabled {
