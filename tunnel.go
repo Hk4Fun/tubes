@@ -94,8 +94,6 @@ func (t *Tunnel) Listen() (err error) {
 
 		plumb(c, r)
 	}
-
-	return nil
 }
 
 func (t *Tunnel) Close() {
