@@ -124,7 +124,7 @@ func (s *SSH) Close() {
 	}
 
 	if s.Client != nil {
-		s.Client.Close()
+		s.Client.Close() //nolint:errcheck // teardown
 	}
 
 	if s.menu != nil {
@@ -155,7 +155,7 @@ func (s *SSH) handleClicks() {
 	for range s.menu.ClickedCh {
 		if s.menu.Checked() {
 			log.Info("Disconnecting")
-			s.Client.Close()
+			s.Client.Close() //nolint:errcheck // teardown
 			s.Client = nil
 			s.menu.Uncheck()
 		} else {

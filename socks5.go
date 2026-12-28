@@ -152,7 +152,7 @@ func (s *SOCKS5) handleClicks() {
 			log.Warn("Disabling tunnel")
 			s.Disabled = true
 			if s.local != nil {
-				s.local.Close()
+				s.local.Close() //nolint:errcheck // teardown
 				s.local = nil
 			}
 			s.server = nil
@@ -166,7 +166,7 @@ func (s *SOCKS5) Close() {
 	log.Warn("Closing")
 	defer log.Info("Closed")
 	if s.local != nil {
-		s.local.Close()
+		s.local.Close() //nolint:errcheck // teardown
 	}
 
 	if s.menu != nil {

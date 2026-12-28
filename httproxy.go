@@ -81,7 +81,7 @@ func (p *httProxy) handleHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // response is done; nothing to act on
 	copyHeader(w.Header(), resp.Header)
 	w.WriteHeader(resp.StatusCode)
 	io.Copy(w, resp.Body)

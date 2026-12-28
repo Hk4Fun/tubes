@@ -101,10 +101,10 @@ func (t *Tunnel) Close() {
 	log.Warn("Closing")
 	defer log.Info("Closed")
 	if t.local != nil {
-		t.local.Close()
+		t.local.Close() //nolint:errcheck // teardown
 	}
 	if t.remote != nil {
-		t.remote.Close()
+		t.remote.Close() //nolint:errcheck // teardown
 	}
 
 	if t.menu != nil {
@@ -132,7 +132,7 @@ func (t *Tunnel) handleClicks() {
 		} else {
 			log.Warn("Disabling tunnel")
 			t.Disabled = true
-			t.local.Close()
+			t.local.Close() //nolint:errcheck // teardown
 			t.local = nil
 			t.menu.Uncheck()
 		}
@@ -155,8 +155,8 @@ func plumb(a, b net.Conn) {
 
 	var once sync.Once
 	close := func() {
-		a.Close()
-		b.Close()
+		a.Close() //nolint:errcheck // teardown
+		b.Close() //nolint:errcheck // teardown
 	}
 
 	go func() {

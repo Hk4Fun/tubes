@@ -82,7 +82,7 @@ func TestPlumb(t *testing.T) {
 	}
 
 	// Closing one end should tear down both connections via plumb's shared sync.Once.
-	a1.Close()
+	a1.Close() //nolint:errcheck // teardown under test
 
 	if _, err := b1.Read(make([]byte, 1)); err == nil {
 		t.Error("expected b1 to be closed once a1 closed, but read succeeded")

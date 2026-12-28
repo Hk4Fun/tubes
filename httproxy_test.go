@@ -73,7 +73,7 @@ func TestHandleHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatalf("client.Get: %v", err)
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // teardown
 
 	if resp.StatusCode != http.StatusTeapot {
 		t.Errorf("status = %d, want %d", resp.StatusCode, http.StatusTeapot)
@@ -111,7 +111,7 @@ func TestHandleHTTPDialerError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("client.Get: %v", err)
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // teardown
 
 	if resp.StatusCode != http.StatusServiceUnavailable {
 		t.Errorf("status = %d, want %d", resp.StatusCode, http.StatusServiceUnavailable)
@@ -135,13 +135,13 @@ func newEchoServer(t *testing.T) (addr string, closeFn func()) {
 				return
 			}
 			go func(c net.Conn) {
-				defer c.Close()
+				defer c.Close() //nolint:errcheck // teardown
 				io.Copy(c, c)
 			}(c)
 		}
 	}()
 
-	return l.Addr().String(), func() { l.Close() }
+	return l.Addr().String(), func() { l.Close() } //nolint:errcheck // teardown
 }
 
 func TestHandleTunneling(t *testing.T) {
@@ -156,7 +156,7 @@ func TestHandleTunneling(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dialing proxy: %v", err)
 	}
-	defer conn.Close()
+	defer conn.Close() //nolint:errcheck // teardown
 	conn.SetDeadline(time.Now().Add(5 * time.Second))
 
 	if _, err := fmt.Fprintf(conn, "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n"); err != nil {
@@ -194,7 +194,7 @@ func TestHandleTunnelingDialerError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dialing proxy: %v", err)
 	}
-	defer conn.Close()
+	defer conn.Close() //nolint:errcheck // teardown
 	conn.SetDeadline(time.Now().Add(5 * time.Second))
 
 	if _, err := fmt.Fprintf(conn, "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n"); err != nil {
