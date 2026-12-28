@@ -1,0 +1,16 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  ci:
+    # macOS is the real target (systray builds via Cocoa there); this also
+    # avoids the Linux GTK/appindicator system-dep shim entirely.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v5
+      - name: Checks (same command developers run locally)
+        run: mise run ci

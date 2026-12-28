@@ -1,0 +1,30 @@
+# Single source of truth for build/lint/test checks.
+# Developers run `mise run ci` locally; CI runs the exact same command
+# (see .github/workflows/ci.yml — it only installs mise and calls this).
+
+[tools]
+go = "1.25.11"
+
+[env]
+# Never let Go fetch its own toolchain; the version above is the pin.
+GOTOOLCHAIN = "local"
+
+[tasks.fmt]
+description = "Fail if any file is not gofmt-clean"
+run = 'out=$(gofmt -l .); if [ -n "$out" ]; then echo "not gofmt-clean:"; echo "$out"; exit 1; fi'
+
+[tasks.lint]
+description = "Static analysis"
+run = "go vet ./..."
+
+[tasks.test]
+description = "Run tests with the race detector"
+run = "go test -race ./..."
+
+[tasks.build]
+description = "Build all packages"
+run = "go build ./..."
+
+[tasks.ci]
+description = "Everything CI runs — the single entry point"
+depends = ["fmt", "lint", "test", "build"]
