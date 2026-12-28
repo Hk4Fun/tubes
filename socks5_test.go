@@ -69,8 +69,12 @@ func TestSOCKS5Finalize(t *testing.T) {
 	})
 }
 
+// markerKey is a named context key type; an empty anonymous struct as a key
+// can collide with keys defined elsewhere (staticcheck SA1029).
+type markerKey struct{}
+
 func TestEmptyResolverResolve(t *testing.T) {
-	ctx := context.WithValue(context.Background(), struct{}{}, "marker")
+	ctx := context.WithValue(context.Background(), markerKey{}, "marker")
 
 	gotCtx, ip, err := (EmptyResolver{}).Resolve(ctx, "example.com")
 
