@@ -67,9 +67,10 @@ fi
 nix build
 '''
 
-# Security scans. Deliberately NOT part of `ci`: both need network access and
-# are slower than the local fmt/lint/test/build loop, so developers run them on
-# demand. CI runs them as separate steps (see .github/workflows/ci.yml).
+# Security scans. Part of `ci` (see [tasks.ci] below): they need network access
+# and are slower than the fmt/lint/test/build loop, but they should gate merges
+# rather than be run on demand. Run them individually with `mise run vuln` /
+# `mise run secrets` when iterating.
 [tasks.vuln]
 description = "Scan dependencies for known, reachable vulnerabilities (govulncheck)"
 run = "govulncheck ./..."
@@ -80,4 +81,4 @@ run = "gitleaks detect --source . --no-banner --redact"
 
 [tasks.ci]
 description = "Everything CI runs — the single entry point"
-depends = ["fmt", "lint", "test", "build", "flake"]
+depends = ["fmt", "lint", "test", "build", "flake", "vuln", "secrets"]
