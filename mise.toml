@@ -4,15 +4,14 @@
 # calls these tasks).
 
 [tools]
-go = "1.25.11"
+go = "1.27.5"
 # Linting, secret scanning, and dependency-vuln scanning. golangci-lint and
 # gitleaks come from mise's registry (prebuilt binaries); govulncheck is a Go
 # CLI installed through mise's `go:` backend (built with the pinned toolchain).
 golangci-lint = "2.16.0"
 gitleaks = "8.30.1"
-# govulncheck 1.8.0+ requires Go >= 1.26; 1.7.0 is the latest that builds with
-# the Go 1.25.11 pinned above (it still queries the live vuln.go.dev DB).
-"go:golang.org/x/vuln/cmd/govulncheck" = "1.7.0"
+# govulncheck is built with the Go pinned above; 1.8.0+ requires Go >= 1.26.
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
 
 [env]
 # Never let Go fetch its own toolchain; the version above is the pin.

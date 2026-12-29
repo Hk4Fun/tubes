@@ -37,7 +37,7 @@
             # CGO_ENABLED=0 build would fail to link.
             env.CGO_ENABLED = "1";
 
-            vendorHash = "sha256-LozdCGjmCg/Ow2kcUZdnkLmDiKjPxLYGzndg29gS6KQ=";
+            vendorHash = "sha256-F7XM7UYS9NFHOWMMYJiCDxzcm+WapwTyMFqbtkZKp28=";
 
             meta = with pkgs.lib; {
               description = "SSH tunnel manager with a macOS systray menu";
