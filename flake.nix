@@ -64,5 +64,10 @@
           };
         }
       );
+
+      # home-manager module: programs.tubes.{enable,package,settings,
+      # environmentVariables} — installs the binary, writes
+      # ~/.config/tubes.yaml, and runs tubes as a launchd agent (darwin).
+      homeManagerModules.default = import ./nix/home-manager.nix self;
     };
 }

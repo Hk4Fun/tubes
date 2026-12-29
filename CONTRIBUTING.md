@@ -59,6 +59,11 @@ workflow installs nix (DeterminateSystems/nix-installer-action) so the check
 really runs there; the task still skips gracefully when nix isn't installed,
 e.g. on machines without it.
 
+The flake also exports a home-manager module (`homeManagerModules.default`,
+source in `nix/home-manager.nix`): `programs.tubes.enable` installs the
+binary, writes `~/.config/tubes.yaml` from `programs.tubes.settings`, and
+runs tubes as a launchd agent (darwin only).
+
 **When Go dependencies change**, update `vendorHash` in `flake.nix`: run
 `nix build` and paste in the hash it reports in the mismatch error.
 
