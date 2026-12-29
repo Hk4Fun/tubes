@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -177,6 +178,12 @@ func echoRoundTrip(t *testing.T, conn net.Conn) {
 }
 
 func TestSmokeEndToEnd(t *testing.T) {
+	// TOFU pins host keys to knownHostsPath; point it at a temp file so the
+	// test exercises TOFU without touching the real ~/.ssh/known_hosts.
+	origPath := knownHostsPath
+	knownHostsPath = filepath.Join(t.TempDir(), "known_hosts")
+	t.Cleanup(func() { knownHostsPath = origPath })
+
 	// Client key for publickey auth against the in-process SSH server.
 	_, clientPriv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {

@@ -46,10 +46,14 @@ func (s *SSH) Finalize() {
 
 func (s *SSH) Connect() error {
 	log := s.logger("Connect")
+	hostKeyCallback, err := tofuHostKeyCallback(knownHostsPath)
+	if err != nil {
+		return err
+	}
 	cfg := &ssh.ClientConfig{
 		Auth:            s.AuthMethods,
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(), // FIXME
-		Timeout:         15 * time.Second,            // TODO: Config
+		HostKeyCallback: hostKeyCallback,  // TOFU: pin on first use, reject changes
+		Timeout:         15 * time.Second, // TODO: Config
 	}
 	if s.User != "" {
 		cfg.User = s.User
@@ -60,6 +64,7 @@ func (s *SSH) Connect() error {
 	client, err := ssh.Dial("tcp", addr, cfg) // FIXME: Why is `Timeout` not working when the connection comes in on the port directly? When the host is clicked it works, though?
 	// Also might just be worth implementing: https://stackoverflow.com/questions/43116757/golang-ssh-dial-timeout
 	if err != nil {
+		s.menuError(err)
 		return err
 	}
 	log.Debug("Connected")
@@ -67,9 +72,25 @@ func (s *SSH) Connect() error {
 
 	if s.menu != nil {
 		s.menu.Check()
+		// Clear any error state from a previous failed attempt.
+		s.menu.SetTitle(s.Name)
+		s.menu.SetTooltip("")
 	}
 
 	return nil
+}
+
+// menuError surfaces a connection failure in the menu: the item is
+// unchecked, prefixed with a warning sign, and the error is shown as the
+// tooltip. Without this, connection failures (including host key
+// mismatches) are only visible in the logs.
+func (s *SSH) menuError(err error) {
+	if s.menu == nil {
+		return
+	}
+	s.menu.Uncheck()
+	s.menu.SetTitle("⚠ " + s.Name)
+	s.menu.SetTooltip(err.Error())
 }
 
 func (s *SSH) NewSession() (*ssh.Session, error) {
