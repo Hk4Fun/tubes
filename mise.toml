@@ -55,8 +55,8 @@ echo "installed $dest"
 '''
 
 # Verifies the Nix flake builds. Skipped (not failed) when nix isn't
-# installed — e.g. the GitHub Actions macOS runner — so `mise run ci`
-# stays green everywhere; run it locally to actually exercise the flake.
+# installed, so `mise run ci` stays green on machines without it; the CI
+# workflow installs nix so the check really runs there.
 [tasks.flake]
 description = "Verify the Nix flake builds (skipped if nix is not installed)"
 run = '''

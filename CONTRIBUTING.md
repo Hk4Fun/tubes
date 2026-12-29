@@ -54,8 +54,10 @@ nix run        # builds and runs it
 nix develop    # dev shell with Go + golangci-lint
 ```
 
-`mise run flake` (part of `mise run ci`) verifies the flake builds; it skips
-gracefully when nix isn't installed, e.g. on the GitHub Actions runner.
+`mise run flake` (part of `mise run ci`) verifies the flake builds. The CI
+workflow installs nix (DeterminateSystems/nix-installer-action) so the check
+really runs there; the task still skips gracefully when nix isn't installed,
+e.g. on machines without it.
 
 **When Go dependencies change**, update `vendorHash` in `flake.nix`: run
 `nix build` and paste in the hash it reports in the mismatch error.
@@ -64,7 +66,7 @@ gracefully when nix isn't installed, e.g. on the GitHub Actions runner.
 
 - **`mise.toml` is the single source of truth.** If a check belongs in CI, it
   belongs as a task here. Don't add build logic to `.github/workflows/ci.yml`
-  — it should only install mise and call `mise run ci`.
+  — it should only install the toolchains (mise, nix) and call `mise run ci`.
 - **Tool versions are pinned in `mise.toml`** (`[tools]`), not in the
   workflow. `GOTOOLCHAIN=local` stops Go from fetching its own.
 - **Adding a check:** add a task, then add it to `ci`'s `depends`. Local and
