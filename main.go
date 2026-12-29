@@ -1,7 +1,8 @@
 package main
 
 import (
-	"github.com/Sirupsen/logrus"
+	"log/slog"
+
 	"github.com/getlantern/systray"
 	"github.com/spf13/viper"
 )
@@ -18,7 +19,7 @@ func sshConfigs() ([]*SSH, error) {
 func main() {
 	sc, err := sshConfigs()
 	if err != nil {
-		logrus.WithField("function", "main").Fatal("Unable to parse ssh config: ", err)
+		fatal(slog.Default().With("function", "main"), "Unable to parse ssh config", "error", err)
 	}
 
 	systray.Run(
@@ -43,7 +44,7 @@ func main() {
 				s.Finalize()
 				s.systray() // Add the menu item before tunneling so connection indicators show correctly.
 				if err := s.Tunnel(); err != nil {
-					logrus.WithField("ssh", s.Name).WithError(err).Error("tunnel setup failed")
+					slog.Default().With("ssh", s.Name).Error("tunnel setup failed", "error", err)
 				}
 			}
 		},
@@ -56,7 +57,7 @@ func main() {
 }
 
 func restart(sc []*SSH) []*SSH {
-	log := logrus.WithField("function", "restart")
+	log := slog.Default().With("function", "restart")
 	log.Warn("Restarting")
 	defer log.Info("Restart complete")
 
@@ -68,14 +69,14 @@ func restart(sc []*SSH) []*SSH {
 	sc, err = sshConfigs()
 	if err != nil {
 		// Don't kill the app from a menu click; report and leave tunnels down.
-		log.Error("Unable to parse ssh config: ", err)
+		log.Error("Unable to parse ssh config", "error", err)
 		return sc
 	}
 	for _, s := range sc {
 		s.Finalize()
 		s.systray()
 		if err := s.Tunnel(); err != nil {
-			log.WithField("ssh", s.Name).WithError(err).Error("tunnel setup failed")
+			log.With("ssh", s.Name).Error("tunnel setup failed", "error", err)
 		}
 	}
 

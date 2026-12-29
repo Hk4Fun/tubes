@@ -3,14 +3,13 @@ package main
 import (
 	"crypto/tls"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"time"
 
 	"context"
 	"golang.org/x/net/proxy"
-
-	"github.com/Sirupsen/logrus"
 )
 
 type httProxy struct {
@@ -88,7 +87,7 @@ func (p *httProxy) handleHTTP(w http.ResponseWriter, req *http.Request) {
 	w.WriteHeader(resp.StatusCode)
 	if _, err := io.Copy(w, resp.Body); err != nil {
 		// Headers are already sent; the only recourse is to log.
-		logrus.WithError(err).Error("copying proxy response")
+		slog.Default().Error("copying proxy response", "error", err)
 	}
 }
 

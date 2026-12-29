@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"time"
@@ -9,7 +10,6 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
-	"github.com/Sirupsen/logrus"
 	"github.com/getlantern/systray"
 )
 
@@ -89,7 +89,7 @@ func (s *SSH) Dial(network, address string) (net.Conn, error) {
 		}
 	}
 
-	log.WithField("network", network).WithField("address", address).Debug("Dialing")
+	log.With("network", network, "address", address).Debug("Dialing")
 	return s.Client.Dial(network, address)
 }
 
@@ -99,10 +99,12 @@ func (s *SSH) Tunnel() error {
 	for _, t := range s.Tunnels {
 		t.SSH = s
 		t.Finalize()
-		log.WithField("tunnel", t).Debug("tunnel")
+		// Log the name, not the struct: Tunnel holds an *SSH back-pointer, so
+		// the whole value is cyclic and won't serialize cleanly.
+		log.With("tunnel", t.Name).Debug("tunnel")
 		go func() {
 			if err := t.Listen(); err != nil { //nolint:staticcheck // defensive: Listen never returns nil today
-				log.WithError(err).Error("tunnel listen failed")
+				log.Error("tunnel listen failed", "error", err)
 			}
 		}()
 	}
@@ -110,10 +112,11 @@ func (s *SSH) Tunnel() error {
 	for _, p := range s.SOCKS5s {
 		p.SSH = s
 		p.Finalize()
-		log.WithField("SOCKS5", p).Debug("SOCKS5")
+		// Log the name, not the struct: SOCKS5 holds an *SSH back-pointer.
+		log.With("SOCKS5", p.Name).Debug("SOCKS5")
 		go func() {
 			if err := p.Listen(); err != nil { //nolint:staticcheck // defensive: Listen never returns nil today
-				log.WithError(err).Error("SOCKS5 listen failed")
+				log.Error("SOCKS5 listen failed", "error", err)
 			}
 		}()
 	}
@@ -156,8 +159,8 @@ func (s *SSH) systray() {
 	}
 }
 
-func (s *SSH) logger(method string) *logrus.Entry {
-	return logrus.WithField("type", "SSH").WithField("method", method).WithField("ssh hostname", s.Hostname).WithField("ssh port", *s.Port)
+func (s *SSH) logger(method string) *slog.Logger {
+	return slog.Default().With("type", "SSH", "method", method, "ssh hostname", s.Hostname, "ssh port", *s.Port)
 }
 
 func (s *SSH) handleClicks() {
@@ -170,7 +173,7 @@ func (s *SSH) handleClicks() {
 			s.menu.Uncheck()
 		} else {
 			if err := s.Connect(); err != nil {
-				log.WithError(err).Error("Unable to connect")
+				log.Error("Unable to connect", "error", err)
 			}
 		}
 	}
@@ -178,17 +181,17 @@ func (s *SSH) handleClicks() {
 
 func DefaultSSHAuthMethods() []ssh.AuthMethod {
 	addr := os.Getenv("SSH_AUTH_SOCK")
-	log := logrus.WithField("function", "DefaultSSHAuthMethods").WithField("SSH_AUTH_SOCK", addr)
+	log := slog.Default().With("function", "DefaultSSHAuthMethods", "SSH_AUTH_SOCK", addr)
 
 	sock, err := net.Dial("unix", addr)
 	if err != nil {
-		log.WithError(err).Fatal("Unable to connect to ssh agent")
+		fatal(log, "Unable to connect to ssh agent", "error", err)
 	}
 
 	agent := agent.NewClient(sock)
 	signers, err := agent.Signers()
 	if err != nil {
-		log.WithError(err).Fatal("Unable to get SSH Agent signers")
+		fatal(log, "Unable to get SSH Agent signers", "error", err)
 	}
 
 	// TODO: It'd be nice if the auths could be updated, especially if it could happen on failure rather than relying on timed polling.

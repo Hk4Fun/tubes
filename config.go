@@ -3,9 +3,9 @@ package main
 import (
 	"errors"
 	"log"
-	"strings"
+	"log/slog"
+	"os"
 
-	"github.com/Sirupsen/logrus"
 	"github.com/spf13/viper"
 )
 
@@ -35,14 +35,10 @@ func init() {
 		log.Fatal("Unable to read config: ", err)
 	}
 
-	l, err := logrus.ParseLevel(viper.GetString("log.level"))
+	l, err := newLogger(os.Stderr, viper.GetString("log.level"), viper.GetString("log.formatter"))
 	if err != nil {
 		log.Fatal("Unable to configure logger: ", err)
 	}
-	logrus.SetLevel(l)
-
-	if strings.ToLower(viper.GetString("log.formatter")) == "json" {
-		logrus.SetFormatter(&logrus.JSONFormatter{})
-	}
+	slog.SetDefault(l)
 	// TODO: Read ~/.ssh/config: https://github.com/kevinburke/ssh_config
 }
