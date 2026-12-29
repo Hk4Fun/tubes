@@ -85,6 +85,7 @@ func (s *SSH) Connect() error {
 // tooltip. Without this, connection failures (including host key
 // mismatches) are only visible in the logs.
 func (s *SSH) menuError(err error) {
+	notify("tubes: connection failed", s.Name+": "+err.Error())
 	if s.menu == nil {
 		return
 	}

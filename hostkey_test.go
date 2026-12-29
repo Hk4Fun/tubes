@@ -33,6 +33,10 @@ func testHostKey(t *testing.T) ssh.PublicKey {
 var smokeRemoteAddr = &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 22}
 
 func TestTOFUHostKeyCallback(t *testing.T) {
+	// Pinning fires a notification; stub it so tests don't shell out to
+	// osascript (and so the pin test can assert on it).
+	calls := stubNotify(t)
+
 	key1 := testHostKey(t)
 	key2 := testHostKey(t)
 
@@ -51,6 +55,9 @@ func TestTOFUHostKeyCallback(t *testing.T) {
 		}
 		if !strings.Contains(string(data), "[example.com]:2200") {
 			t.Errorf("known_hosts = %q, want it to contain [example.com]:2200", data)
+		}
+		if len(*calls) == 0 || !strings.Contains((*calls)[len(*calls)-1], "pinned a new host key") {
+			t.Errorf("pinning did not notify: %v", *calls)
 		}
 	})
 

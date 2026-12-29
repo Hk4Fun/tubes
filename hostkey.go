@@ -57,6 +57,9 @@ func tofuHostKeyCallback(path string) (ssh.HostKeyCallback, error) {
 		if err := appendKnownHost(path, address, key); err != nil {
 			return fmt.Errorf("host key not pinned: %w", err)
 		}
+		// First contact with this host: tell the user, since the pin is
+		// what makes later mismatches detectable.
+		notify("tubes: pinned a new host key", address+" — first connection, key saved to known_hosts")
 		return nil
 	}, nil
 }

@@ -184,6 +184,10 @@ func TestSmokeEndToEnd(t *testing.T) {
 	knownHostsPath = filepath.Join(t.TempDir(), "known_hosts")
 	t.Cleanup(func() { knownHostsPath = origPath })
 
+	// Pinning fires a notification; stub it so the test doesn't shell out
+	// to osascript.
+	stubNotify(t)
+
 	// Client key for publickey auth against the in-process SSH server.
 	_, clientPriv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
