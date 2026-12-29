@@ -3,12 +3,12 @@ package main
 import (
 	"crypto/tls"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"time"
 
 	"context"
+	"github.com/guildencrantz/tubes/internal/oslog"
 	"golang.org/x/net/proxy"
 )
 
@@ -87,7 +87,7 @@ func (p *httProxy) handleHTTP(w http.ResponseWriter, req *http.Request) {
 	w.WriteHeader(resp.StatusCode)
 	if _, err := io.Copy(w, resp.Body); err != nil {
 		// Headers are already sent; the only recourse is to log.
-		slog.Default().Error("copying proxy response", "error", err)
+		componentLogger(oslog.CategoryHTTPProxy).Error("copying proxy response", "error", err)
 	}
 }
 

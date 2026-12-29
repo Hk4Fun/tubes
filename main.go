@@ -1,9 +1,8 @@
 package main
 
 import (
-	"log/slog"
-
 	"github.com/getlantern/systray"
+	"github.com/guildencrantz/tubes/internal/oslog"
 	"github.com/spf13/viper"
 )
 
@@ -19,7 +18,7 @@ func sshConfigs() ([]*SSH, error) {
 func main() {
 	sc, err := sshConfigs()
 	if err != nil {
-		fatal(slog.Default().With("function", "main"), "Unable to parse ssh config", "error", err)
+		fatal(componentLogger(oslog.CategoryConfig).With("function", "main"), "Unable to parse ssh config", "error", err)
 	}
 
 	systray.Run(
@@ -44,7 +43,7 @@ func main() {
 				s.Finalize()
 				s.systray() // Add the menu item before tunneling so connection indicators show correctly.
 				if err := s.Tunnel(); err != nil {
-					slog.Default().With("ssh", s.Name).Error("tunnel setup failed", "error", err)
+					componentLogger(oslog.CategoryConfig).With("ssh", s.Name).Error("tunnel setup failed", "error", err)
 				}
 			}
 		},
@@ -57,7 +56,7 @@ func main() {
 }
 
 func restart(sc []*SSH) []*SSH {
-	log := slog.Default().With("function", "restart")
+	log := componentLogger(oslog.CategoryConfig).With("function", "restart")
 	log.Warn("Restarting")
 	defer log.Info("Restart complete")
 

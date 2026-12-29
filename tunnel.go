@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/getlantern/systray"
+	"github.com/guildencrantz/tubes/internal/oslog"
 )
 
 type TunnelDisabledError struct{}
@@ -151,7 +152,7 @@ func (t *Tunnel) logger(method string) *slog.Logger {
 	if t.RemotePort != nil {
 		remotePort = *t.RemotePort
 	}
-	return slog.Default().With(
+	return componentLogger(oslog.CategoryTunnel).With(
 		"type", "Tunnel",
 		"method", method,
 		"LocalBind", t.LocalBind,
@@ -163,7 +164,7 @@ func (t *Tunnel) logger(method string) *slog.Logger {
 
 // Copy the bytes from a to b, and b to a (bidirectionally connect the ports). When copying completes (error or otherwise) both connections are closed.
 func plumb(a, b net.Conn) {
-	log := slog.Default().With("function", "plumb")
+	log := componentLogger(oslog.CategoryTunnel).With("function", "plumb")
 	// TODO: What to do on copy errors?
 
 	var once sync.Once

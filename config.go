@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/guildencrantz/tubes/internal/oslog"
 	"github.com/spf13/viper"
 )
 
@@ -35,10 +36,18 @@ func init() {
 		log.Fatal("Unable to read config: ", err)
 	}
 
-	l, err := newLogger(os.Stderr, viper.GetString("log.level"), viper.GetString("log.formatter"))
+	level := viper.GetString("log.level")
+	l, err := newLogger(os.Stderr, level, viper.GetString("log.formatter"))
 	if err != nil {
 		log.Fatal("Unable to configure logger: ", err)
 	}
+	l, err = withUnifiedLog(l, level)
+	if err != nil {
+		log.Fatal("Unable to configure unified log: ", err)
+	}
 	slog.SetDefault(l)
+	// SetDefault points the stdlib log package at l; replace that bridge with
+	// one that keeps the text out of the message.
+	log.SetOutput(stdlogWriter{componentLogger(oslog.CategoryConfig), slog.LevelInfo, "stdlib log"})
 	// TODO: Read ~/.ssh/config: https://github.com/kevinburke/ssh_config
 }

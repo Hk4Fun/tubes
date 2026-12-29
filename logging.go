@@ -1,11 +1,15 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
+	"log"
 	"log/slog"
 	"os"
 	"strings"
+
+	"github.com/guildencrantz/tubes/internal/oslog"
 )
 
 // parseLevel maps a log level string to a slog.Level. It accepts slog's
@@ -44,6 +48,48 @@ func newLogger(w io.Writer, level, format string) (*slog.Logger, error) {
 		h = slog.NewTextHandler(w, opts)
 	}
 	return slog.New(h), nil
+}
+
+// withUnifiedLog returns a logger that writes to l and, where available, to the
+// macOS unified log at the same level. Elsewhere it returns l.
+//
+// Messages are public in the unified log, attributes are private: keep messages
+// fixed and put anything dynamic in attributes.
+func withUnifiedLog(l *slog.Logger, level string) (*slog.Logger, error) {
+	lvl, err := parseLevel(level)
+	if err != nil {
+		return nil, err
+	}
+	h, ok := oslog.New(lvl)
+	if !ok {
+		return l, nil
+	}
+	return slog.New(fanoutHandler{l.Handler(), h}), nil
+}
+
+// stdlogWriter is an output for the stdlib log package. It logs each line as an
+// attribute of a fixed message, where slog's own bridge would use the line as
+// the message and so make it public in the unified log.
+type stdlogWriter struct {
+	logger *slog.Logger
+	level  slog.Level
+	msg    string
+}
+
+func (w stdlogWriter) Write(p []byte) (int, error) {
+	w.logger.Log(context.Background(), w.level, w.msg, "detail", strings.TrimSpace(string(p)))
+	return len(p), nil
+}
+
+// httpErrorLog returns a logger for http.Server.ErrorLog.
+func httpErrorLog() *log.Logger {
+	return log.New(stdlogWriter{componentLogger(oslog.CategoryHTTPProxy), slog.LevelError, "http server error"}, "", 0)
+}
+
+// componentLogger returns the default logger tagged with a component, which
+// also sets the unified log category.
+func componentLogger(category string) *slog.Logger {
+	return slog.Default().With(oslog.ComponentKey, category)
 }
 
 // fatal logs at Error level and exits, mirroring logrus's Fatal.

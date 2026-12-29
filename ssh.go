@@ -11,6 +11,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 
 	"github.com/getlantern/systray"
+	"github.com/guildencrantz/tubes/internal/oslog"
 )
 
 type SSH struct {
@@ -160,7 +161,7 @@ func (s *SSH) systray() {
 }
 
 func (s *SSH) logger(method string) *slog.Logger {
-	return slog.Default().With("type", "SSH", "method", method, "ssh hostname", s.Hostname, "ssh port", *s.Port)
+	return componentLogger(oslog.CategorySSH).With("type", "SSH", "method", method, "ssh hostname", s.Hostname, "ssh port", *s.Port)
 }
 
 func (s *SSH) handleClicks() {
@@ -181,7 +182,7 @@ func (s *SSH) handleClicks() {
 
 func DefaultSSHAuthMethods() []ssh.AuthMethod {
 	addr := os.Getenv("SSH_AUTH_SOCK")
-	log := slog.Default().With("function", "DefaultSSHAuthMethods", "SSH_AUTH_SOCK", addr)
+	log := componentLogger(oslog.CategorySSH).With("function", "DefaultSSHAuthMethods", "SSH_AUTH_SOCK", addr)
 
 	sock, err := net.Dial("unix", addr)
 	if err != nil {

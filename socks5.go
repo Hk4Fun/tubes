@@ -10,6 +10,7 @@ import (
 
 	"github.com/armon/go-socks5"
 	"github.com/getlantern/systray"
+	"github.com/guildencrantz/tubes/internal/oslog"
 
 	"context"
 	"golang.org/x/net/proxy"
@@ -49,14 +50,14 @@ func (s *SOCKS5) Finalize() {
 	}
 
 	if _, err := strconv.Atoi(s.HTTP); err != nil {
-		panicLog(slog.Default().With("method", "SOCKS5.Finalise", "HTTP", s.HTTP), "Unable to parse HTTP proxy address")
+		panicLog(componentLogger(oslog.CategorySOCKS5).With("method", "SOCKS5.Finalise", "HTTP", s.HTTP), "Unable to parse HTTP proxy address")
 	}
 
 	s.HTTP = "127.0.0.1:" + s.HTTP
 }
 
 func (s *SOCKS5) Listen() (err error) { //nolint:staticcheck // blocks forever; only returns on error (intentional)
-	log := slog.Default().With("method", "SOCKS5.Listen")
+	log := componentLogger(oslog.CategorySOCKS5).With("method", "SOCKS5.Listen")
 
 	if s.Disabled {
 		return TunnelDisabledError{}
@@ -81,7 +82,7 @@ func (s *SOCKS5) Listen() (err error) { //nolint:staticcheck // blocks forever; 
 				Addr: s.HTTP,
 				// Route net/http server errors through our logger instead of
 				// the stdlib log default (which ignores log.level).
-				ErrorLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelError),
+				ErrorLog: httpErrorLog(),
 			},
 			dialer: dialer,
 		}
@@ -140,7 +141,7 @@ func (s *SOCKS5) systray() {
 }
 
 func (s *SOCKS5) handleClicks() {
-	log := slog.Default().With("type", "SOCKS5", "method", "handleClicks")
+	log := componentLogger(oslog.CategorySOCKS5).With("type", "SOCKS5", "method", "handleClicks")
 
 	for range s.menu.ClickedCh {
 		if s.Disabled {
@@ -179,5 +180,5 @@ func (s *SOCKS5) Close() {
 }
 
 func (s *SOCKS5) logger(method string) *slog.Logger {
-	return slog.Default().With("type", "SOCKS5", "method", method, "LocalBind", s.LocalBind, "Port", s.Port)
+	return componentLogger(oslog.CategorySOCKS5).With("type", "SOCKS5", "method", method, "LocalBind", s.LocalBind, "Port", s.Port)
 }
