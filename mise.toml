@@ -37,6 +37,13 @@ run = "golangci-lint run"
 description = "Run tests with the race detector"
 run = "go test -race ./..."
 
+# End-to-end smoke test: real SSH handshake plus tunnel, SOCKS5, and HTTP
+# proxy paths against an in-process SSH server (no GUI, no external hosts).
+# Also runs as part of `test`/`ci`; this task exists for quick iteration.
+[tasks.smoke]
+description = "Run the end-to-end smoke test (TestSmoke*)"
+run = "go test -race -run TestSmoke -v ."
+
 [tasks.build]
 description = "Build all packages"
 run = "go build ./..."
