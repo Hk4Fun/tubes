@@ -40,6 +40,25 @@ Individual tasks:
 | `mise run lint`| `go vet ./...`                |
 | `mise run test`| `go test -race ./...`         |
 | `mise run build`| `go build ./...`             |
+| `mise run flake`| verifies the Nix flake builds (skipped if nix isn't installed) |
+| `mise run install` | builds from this checkout and installs to `~/.local/bin` |
+
+### Nix flake
+
+The repo ships a `flake.nix` that builds the systray app with Nix
+(`buildGoModule`, with CGO enabled for the Cocoa systray backend):
+
+```sh
+nix build      # builds ./result/bin/tubes
+nix run        # builds and runs it
+nix develop    # dev shell with Go + golangci-lint
+```
+
+`mise run flake` (part of `mise run ci`) verifies the flake builds; it skips
+gracefully when nix isn't installed, e.g. on the GitHub Actions runner.
+
+**When Go dependencies change**, update `vendorHash` in `flake.nix`: run
+`nix build` and paste in the hash it reports in the mismatch error.
 
 ### Rules
 

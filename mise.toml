@@ -54,6 +54,19 @@ go build -o "$dest" .
 echo "installed $dest"
 '''
 
+# Verifies the Nix flake builds. Skipped (not failed) when nix isn't
+# installed — e.g. the GitHub Actions macOS runner — so `mise run ci`
+# stays green everywhere; run it locally to actually exercise the flake.
+[tasks.flake]
+description = "Verify the Nix flake builds (skipped if nix is not installed)"
+run = '''
+if ! command -v nix >/dev/null 2>&1; then
+  echo "nix not found — skipping flake check (install nix to run it locally)"
+  exit 0
+fi
+nix build
+'''
+
 # Security scans. Deliberately NOT part of `ci`: both need network access and
 # are slower than the local fmt/lint/test/build loop, so developers run them on
 # demand. CI runs them as separate steps (see .github/workflows/ci.yml).
@@ -67,4 +80,4 @@ run = "gitleaks detect --source . --no-banner --redact"
 
 [tasks.ci]
 description = "Everything CI runs — the single entry point"
-depends = ["fmt", "lint", "test", "build"]
+depends = ["fmt", "lint", "test", "build", "flake"]
