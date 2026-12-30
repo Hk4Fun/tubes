@@ -50,16 +50,22 @@ func (s *SSH) Connect() error {
 	if err != nil {
 		return err
 	}
+	addr := fmt.Sprintf("%s:%d", s.Hostname, *s.Port)
+	hostKeyAlgos, err := hostKeyAlgorithms(knownHostsPath, addr)
+	if err != nil {
+		s.menuError(err)
+		return err
+	}
 	cfg := &ssh.ClientConfig{
-		Auth:            s.AuthMethods,
-		HostKeyCallback: hostKeyCallback,  // TOFU: pin on first use, reject changes
-		Timeout:         15 * time.Second, // TODO: Config
+		Auth:              s.AuthMethods,
+		HostKeyCallback:   hostKeyCallback, // TOFU: pin on first use, reject changes
+		HostKeyAlgorithms: hostKeyAlgos,
+		Timeout:           15 * time.Second, // TODO: Config
 	}
 	if s.User != "" {
 		cfg.User = s.User
 	}
 
-	addr := fmt.Sprintf("%s:%d", s.Hostname, *s.Port)
 	log.Debug("Dialing")
 	client, err := ssh.Dial("tcp", addr, cfg) // FIXME: Why is `Timeout` not working when the connection comes in on the port directly? When the host is clicked it works, though?
 	// Also might just be worth implementing: https://stackoverflow.com/questions/43116757/golang-ssh-dial-timeout
