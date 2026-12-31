@@ -3,12 +3,13 @@ package main
 import (
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"strconv"
 	"sync"
 
-	"github.com/Sirupsen/logrus"
 	"github.com/getlantern/systray"
+	"github.com/guildencrantz/tubes/internal/oslog"
 )
 
 type TunnelDisabledError struct{}
@@ -52,7 +53,7 @@ func (t *Tunnel) Finalize() {
 	}
 }
 
-func (t *Tunnel) Listen() (err error) {
+func (t *Tunnel) Listen() (err error) { //nolint:staticcheck // blocks forever; only returns on error (intentional)
 	if t.Disabled {
 		return TunnelDisabledError{}
 	}
@@ -71,7 +72,9 @@ func (t *Tunnel) Listen() (err error) {
 	for {
 		c, err := t.local.Accept()
 		if err != nil {
-			log.WithError(err)
+			// Accept fails routinely on teardown (listener closed); the error
+			// is returned for the caller to log at its level.
+			log.Debug("accept failed", "error", err)
 			return err
 		}
 		log.Debug("Connection accepted")
@@ -94,8 +97,6 @@ func (t *Tunnel) Listen() (err error) {
 
 		plumb(c, r)
 	}
-
-	return nil
 }
 
 func (t *Tunnel) Close() {
@@ -103,10 +104,10 @@ func (t *Tunnel) Close() {
 	log.Warn("Closing")
 	defer log.Info("Closed")
 	if t.local != nil {
-		t.local.Close()
+		t.local.Close() //nolint:errcheck // teardown
 	}
 	if t.remote != nil {
-		t.remote.Close()
+		t.remote.Close() //nolint:errcheck // teardown
 	}
 
 	if t.menu != nil {
@@ -129,42 +130,54 @@ func (t *Tunnel) handleClicks() {
 		if t.Disabled {
 			log.Info("Enabling tunnel")
 			t.Disabled = false
-			go t.Listen()
+			go func() {
+				if err := t.Listen(); err != nil { //nolint:staticcheck // defensive: Listen never returns nil today
+					log.Error("listen failed", "error", err)
+				}
+			}()
 			t.menu.Check()
 		} else {
 			log.Warn("Disabling tunnel")
 			t.Disabled = true
-			t.local.Close()
+			t.local.Close() //nolint:errcheck // teardown
 			t.local = nil
 			t.menu.Uncheck()
 		}
 	}
 }
 
-func (t *Tunnel) logger(method string) *logrus.Entry {
-	return logrus.WithField("type", "Tunnel").
-		WithField("method", method).
-		WithField("LocalBind", t.LocalBind).
-		WithField("Port", t.Port).
-		WithField("RemoteBind", t.RemoteBind).
-		WithField("RemotePort", t.RemotePort)
+func (t *Tunnel) logger(method string) *slog.Logger {
+	// RemotePort is a *int; log the value, not the pointer address.
+	var remotePort any
+	if t.RemotePort != nil {
+		remotePort = *t.RemotePort
+	}
+	return componentLogger(oslog.CategoryTunnel).With(
+		"type", "Tunnel",
+		"method", method,
+		"LocalBind", t.LocalBind,
+		"Port", t.Port,
+		"RemoteBind", t.RemoteBind,
+		"RemotePort", remotePort,
+	)
 }
 
 // Copy the bytes from a to b, and b to a (bidirectionally connect the ports). When copying completes (error or otherwise) both connections are closed.
 func plumb(a, b net.Conn) {
-	log := logrus.WithField("function", "plumb")
+	log := componentLogger(oslog.CategoryTunnel).With("function", "plumb")
 	// TODO: What to do on copy errors?
 
 	var once sync.Once
 	close := func() {
-		a.Close()
-		b.Close()
+		a.Close() //nolint:errcheck // teardown
+		b.Close() //nolint:errcheck // teardown
 	}
 
 	go func() {
 		defer once.Do(close)
 		if _, err := io.Copy(a, b); err != nil {
-			log.WithError(err)
+			// Copy errors are routine on disconnect/teardown.
+			log.Debug("copy", "error", err)
 		}
 	}()
 
@@ -172,7 +185,7 @@ func plumb(a, b net.Conn) {
 	go func() {
 		defer once.Do(close)
 		if _, err := io.Copy(b, a); err != nil {
-			log.WithError(err)
+			log.Debug("copy", "error", err)
 		}
 	}()
 }

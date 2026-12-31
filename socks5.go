@@ -2,16 +2,17 @@ package main
 
 import (
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"strconv"
 	"strings"
 
-	"github.com/Sirupsen/logrus"
 	"github.com/armon/go-socks5"
 	"github.com/getlantern/systray"
+	"github.com/guildencrantz/tubes/internal/oslog"
 
-	"golang.org/x/net/context"
+	"context"
 	"golang.org/x/net/proxy"
 )
 
@@ -49,17 +50,14 @@ func (s *SOCKS5) Finalize() {
 	}
 
 	if _, err := strconv.Atoi(s.HTTP); err != nil {
-		logrus.WithFields(logrus.Fields{
-			"method": "SOCKS5.Finalise",
-			"HTTP":   s.HTTP,
-		}).Panic("Unable to parse HTTP proxy address")
+		panicLog(componentLogger(oslog.CategorySOCKS5).With("method", "SOCKS5.Finalise", "HTTP", s.HTTP), "Unable to parse HTTP proxy address")
 	}
 
 	s.HTTP = "127.0.0.1:" + s.HTTP
 }
 
-func (s *SOCKS5) Listen() (err error) {
-	log := logrus.WithField("method", "SOCKS5.Listen")
+func (s *SOCKS5) Listen() (err error) { //nolint:staticcheck // blocks forever; only returns on error (intentional)
+	log := componentLogger(oslog.CategorySOCKS5).With("method", "SOCKS5.Listen")
 
 	if s.Disabled {
 		return TunnelDisabledError{}
@@ -76,19 +74,22 @@ func (s *SOCKS5) Listen() (err error) {
 		log.Info("Starting HTTP Proxy")
 		dialer, err := proxy.SOCKS5("tcp", s.local.Addr().String(), nil, proxy.Direct)
 		if err != nil {
-			log.WithError(err).Panic("Unable to create SOCKS5 dialer")
+			panicLog(log, "Unable to create SOCKS5 dialer", "error", err)
 		}
 
 		s.httProxy = &httProxy{
 			Server: &http.Server{
 				Addr: s.HTTP,
+				// Route net/http server errors through our logger instead of
+				// the stdlib log default (which ignores log.level).
+				ErrorLog: httpErrorLog(),
 			},
 			dialer: dialer,
 		}
 
 		go func() {
 			if err := s.httProxy.ListenAndServe(); err != nil {
-				log.WithError(err).Panic("httProxy serve error")
+				panicLog(log, "httProxy serve error", "error", err)
 			}
 		}()
 	}
@@ -117,7 +118,7 @@ func (s *SOCKS5) Listen() (err error) {
 				},
 			)
 			if err != nil {
-				log.WithError(err).Panic("Unable to create SOCKS5 server")
+				panicLog(log, "Unable to create SOCKS5 server", "error", err)
 			}
 
 			s.server = srv
@@ -125,7 +126,7 @@ func (s *SOCKS5) Listen() (err error) {
 
 		go func() {
 			if err := s.server.ServeConn(c); err != nil {
-				log.WithError(err).Error("Unable to serve connection")
+				log.Error("Unable to serve connection", "error", err)
 			}
 		}()
 	}
@@ -140,19 +141,23 @@ func (s *SOCKS5) systray() {
 }
 
 func (s *SOCKS5) handleClicks() {
-	log := logrus.WithField("type", "SOCKS5").WithField("method", "handleClicks")
+	log := componentLogger(oslog.CategorySOCKS5).With("type", "SOCKS5", "method", "handleClicks")
 
 	for range s.menu.ClickedCh {
 		if s.Disabled {
 			log.Info("Enabling tunnel")
 			s.Disabled = false
-			go s.Listen()
+			go func() {
+				if err := s.Listen(); err != nil { //nolint:staticcheck // defensive: Listen never returns nil today
+					log.Error("listen failed", "error", err)
+				}
+			}()
 			s.menu.Check()
 		} else {
 			log.Warn("Disabling tunnel")
 			s.Disabled = true
 			if s.local != nil {
-				s.local.Close()
+				s.local.Close() //nolint:errcheck // teardown
 				s.local = nil
 			}
 			s.server = nil
@@ -166,7 +171,7 @@ func (s *SOCKS5) Close() {
 	log.Warn("Closing")
 	defer log.Info("Closed")
 	if s.local != nil {
-		s.local.Close()
+		s.local.Close() //nolint:errcheck // teardown
 	}
 
 	if s.menu != nil {
@@ -174,9 +179,6 @@ func (s *SOCKS5) Close() {
 	}
 }
 
-func (s *SOCKS5) logger(method string) *logrus.Entry {
-	return logrus.WithField("type", "SOCKS5").
-		WithField("method", method).
-		WithField("LocalBind", s.LocalBind).
-		WithField("Port", s.Port)
+func (s *SOCKS5) logger(method string) *slog.Logger {
+	return componentLogger(oslog.CategorySOCKS5).With("type", "SOCKS5", "method", method, "LocalBind", s.LocalBind, "Port", s.Port)
 }

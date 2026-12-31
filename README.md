@@ -60,6 +60,55 @@ The second SSH connection is more complicated:
   `db.prod.com:5432`. The local listener _does not_ start automatically and no
   SSH connection will be made if a connection is made to local `127.0.0.1:5434`.
 
+### Host keys
+
+`tubes` checks SSH host keys against `~/.ssh/known_hosts`, the same file `ssh`
+uses. The first time it connects to a host that isn't in there it accepts the
+key, saves it, and shows a notification. **It doesn't ask first**, so if you
+want to verify a key yourself connect with `ssh` before adding the host to
+`tubes`.
+
+If a host's key doesn't match the saved one the connection is refused. If you
+know why the key changed, remove the old one and reconnect (for a port other
+than 22 use `"[foo.test.com]:2222"`):
+
+```
+ssh-keygen -R foo.test.com
+```
+
+### Logging
+
+```
+log:
+  level:     "info"
+  formatter: "text"
+```
+
+- `log.level`: `debug`, `info` (default), `warn`, or `error`. The older names
+  `trace` (same as `debug`), `warning` (`warn`), `fatal`, and `panic` (both
+  `error`) also work.
+- `log.formatter`: `json` for JSON; anything else is plain text (default). This
+  only affects stderr.
+
+Logs always go to stderr. On macOS they also go to the unified log, so you can
+read them in Console.app or with `log`:
+
+```
+/usr/bin/log stream --predicate 'subsystem == "cc.guildencrantz.tubes"'
+/usr/bin/log show --last 1h --predicate 'subsystem == "cc.guildencrantz.tubes"'
+```
+
+(The full path is needed in `zsh`, which has its own `log` builtin. If your
+account isn't an admin, `log` will refuse to run without admin rights.)
+
+Each entry's category is the component it came from: `config`, `tunnel`, `ssh`,
+`socks5`, or `httproxy`. To see only one, add e.g. `AND category == "ssh"` to
+the predicate. To see debug entries set `log.level` to `debug` and add
+`--level debug` to `log stream`.
+
+Only the message is readable in the unified log. The details (hostnames,
+addresses, errors, etc.) show up as `<private>`; look at stderr for those.
+
 ## Usage
 
 The config is slurped in at startup and any tunnels that aren't disabled will
@@ -73,6 +122,11 @@ name in the list a connection is live, and if it's unchecked it's dormant. You
 can force a connection to start or close by clicking on it. If you close an SSH
 connection but haven't disabled its tunnels a new connection will be recreated
 if the tunnel is used.
+
+If a connection fails you'll get a notification, and the SSH connection's menu
+item will have a ⚠ by its name until it next connects. Hover over it to see the
+error. The notifications are sent with `osascript`, so macOS lists them under
+Script Editor rather than `tubes`, and may ask you to allow them.
 
 You can, optionally, force all the connections to be closed and all the tunnels
 to be reset to their default state by clicking `Restart`.

@@ -1,15 +1,25 @@
 package main
 
 import (
-	"github.com/Sirupsen/logrus"
 	"github.com/getlantern/systray"
+	"github.com/guildencrantz/tubes/internal/oslog"
 	"github.com/spf13/viper"
 )
 
-func main() {
+// sshConfigs parses the "ssh" config section into a list of SSH targets.
+func sshConfigs() ([]*SSH, error) {
 	sc := []*SSH{}
-	// TODO: viper.OnConfigChange
-	viper.UnmarshalKey("ssh", &sc)
+	if err := viper.UnmarshalKey("ssh", &sc); err != nil {
+		return nil, err
+	}
+	return sc, nil
+}
+
+func main() {
+	sc, err := sshConfigs()
+	if err != nil {
+		fatal(componentLogger(oslog.CategoryConfig).With("function", "main"), "Unable to parse ssh config", "error", err)
+	}
 
 	systray.Run(
 		func() { // OnReady
@@ -32,7 +42,9 @@ func main() {
 			for _, s := range sc {
 				s.Finalize()
 				s.systray() // Add the menu item before tunneling so connection indicators show correctly.
-				s.Tunnel()
+				if err := s.Tunnel(); err != nil {
+					componentLogger(oslog.CategoryConfig).With("ssh", s.Name).Error("tunnel setup failed", "error", err)
+				}
 			}
 		},
 		func() { // OnExit
@@ -44,7 +56,7 @@ func main() {
 }
 
 func restart(sc []*SSH) []*SSH {
-	log := logrus.WithField("function", "restart")
+	log := componentLogger(oslog.CategoryConfig).With("function", "restart")
 	log.Warn("Restarting")
 	defer log.Info("Restart complete")
 
@@ -52,13 +64,19 @@ func restart(sc []*SSH) []*SSH {
 		s.Close()
 	}
 
-	sc = []*SSH{}
-
-	viper.UnmarshalKey("ssh", &sc)
+	var err error
+	sc, err = sshConfigs()
+	if err != nil {
+		// Don't kill the app from a menu click; report and leave tunnels down.
+		log.Error("Unable to parse ssh config", "error", err)
+		return sc
+	}
 	for _, s := range sc {
 		s.Finalize()
 		s.systray()
-		s.Tunnel()
+		if err := s.Tunnel(); err != nil {
+			log.With("ssh", s.Name).Error("tunnel setup failed", "error", err)
+		}
 	}
 
 	return sc

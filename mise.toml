@@ -1,0 +1,90 @@
+# Single source of truth for build/lint/test checks.
+# Developers run `mise run ci` locally; CI runs the same checks plus the
+# security scans (see .github/workflows/ci.yml — it only installs mise and
+# calls these tasks).
+
+[tools]
+go = "1.27.5"
+# Linting, secret scanning, and dependency-vuln scanning. golangci-lint and
+# gitleaks come from mise's registry (prebuilt binaries); govulncheck is a Go
+# CLI installed through mise's `go:` backend (built with the pinned toolchain).
+golangci-lint = "2.16.0"
+gitleaks = "8.30.1"
+# govulncheck is built with the Go pinned above; 1.8.0+ requires Go >= 1.26.
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"
+
+[env]
+# Never let Go fetch its own toolchain; the version above is the pin.
+GOTOOLCHAIN = "local"
+
+[settings]
+# golangci-lint installs from aqua and ships a GitHub artifact attestation, but
+# verifying it fails in this environment: the corp network can't reach sigstore's
+# TUF root, and the attestation's certificate identity doesn't match the expected
+# release workflow. Checksum verification still runs, so artifact integrity is
+# still checked — only the (unverifiable-here) provenance attestation is skipped.
+aqua.github_attestations = false
+
+[tasks.fmt]
+description = "Fail if any file is not gofmt-clean"
+run = 'out=$(gofmt -l .); if [ -n "$out" ]; then echo "not gofmt-clean:"; echo "$out"; exit 1; fi'
+
+[tasks.lint]
+description = "Static analysis (golangci-lint)"
+run = "golangci-lint run"
+
+[tasks.test]
+description = "Run tests with the race detector"
+run = "go test -race ./..."
+
+# End-to-end smoke test: real SSH handshake plus tunnel, SOCKS5, and HTTP
+# proxy paths against an in-process SSH server (no GUI, no external hosts).
+# Also runs as part of `test`/`ci`; this task exists for quick iteration.
+[tasks.smoke]
+description = "Run the end-to-end smoke test (TestSmoke*)"
+run = "go test -race -run TestSmoke -v ."
+
+[tasks.build]
+description = "Build all packages"
+run = "go build ./..."
+
+# Local install for testing while CI/release binaries are unavailable.
+# Builds from the current checkout and drops the binary into ~/.local/bin.
+[tasks.install]
+description = "Build and install tubes into ~/.local/bin from this checkout"
+run = '''
+set -euo pipefail
+dest="$HOME/.local/bin/tubes"
+if [ -f "$dest" ]; then cp "$dest" "$dest.bak"; echo "backed up existing binary to $dest.bak"; fi
+go build -o "$dest" .
+echo "installed $dest"
+'''
+
+# Verifies the Nix flake builds. Skipped (not failed) when nix isn't
+# installed, so `mise run ci` stays green on machines without it; the CI
+# workflow installs nix so the check really runs there.
+[tasks.flake]
+description = "Verify the Nix flake builds (skipped if nix is not installed)"
+run = '''
+if ! command -v nix >/dev/null 2>&1; then
+  echo "nix not found — skipping flake check (install nix to run it locally)"
+  exit 0
+fi
+nix build
+'''
+
+# Security scans. Part of `ci` (see [tasks.ci] below): they need network access
+# and are slower than the fmt/lint/test/build loop, but they should gate merges
+# rather than be run on demand. Run them individually with `mise run vuln` /
+# `mise run secrets` when iterating.
+[tasks.vuln]
+description = "Scan dependencies for known, reachable vulnerabilities (govulncheck)"
+run = "govulncheck ./..."
+
+[tasks.secrets]
+description = "Scan the repo for committed secrets (gitleaks)"
+run = "gitleaks detect --source . --no-banner --redact"
+
+[tasks.ci]
+description = "Everything CI runs — the single entry point"
+depends = ["fmt", "lint", "test", "build", "flake", "vuln", "secrets"]

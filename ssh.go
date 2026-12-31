@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"time"
@@ -9,8 +10,8 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
-	"github.com/Sirupsen/logrus"
 	"github.com/getlantern/systray"
+	"github.com/guildencrantz/tubes/internal/oslog"
 )
 
 type SSH struct {
@@ -45,20 +46,31 @@ func (s *SSH) Finalize() {
 
 func (s *SSH) Connect() error {
 	log := s.logger("Connect")
+	hostKeyCallback, err := tofuHostKeyCallback(knownHostsPath)
+	if err != nil {
+		return err
+	}
+	addr := fmt.Sprintf("%s:%d", s.Hostname, *s.Port)
+	hostKeyAlgos, err := hostKeyAlgorithms(knownHostsPath, addr)
+	if err != nil {
+		s.menuError(err)
+		return err
+	}
 	cfg := &ssh.ClientConfig{
-		Auth:            s.AuthMethods,
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(), // FIXME
-		Timeout:         15 * time.Second,            // TODO: Config
+		Auth:              s.AuthMethods,
+		HostKeyCallback:   hostKeyCallback, // TOFU: pin on first use, reject changes
+		HostKeyAlgorithms: hostKeyAlgos,
+		Timeout:           15 * time.Second, // TODO: Config
 	}
 	if s.User != "" {
 		cfg.User = s.User
 	}
 
-	addr := fmt.Sprintf("%s:%d", s.Hostname, *s.Port)
 	log.Debug("Dialing")
 	client, err := ssh.Dial("tcp", addr, cfg) // FIXME: Why is `Timeout` not working when the connection comes in on the port directly? When the host is clicked it works, though?
 	// Also might just be worth implementing: https://stackoverflow.com/questions/43116757/golang-ssh-dial-timeout
 	if err != nil {
+		s.menuError(err)
 		return err
 	}
 	log.Debug("Connected")
@@ -66,14 +78,33 @@ func (s *SSH) Connect() error {
 
 	if s.menu != nil {
 		s.menu.Check()
+		// Clear any error state from a previous failed attempt.
+		s.menu.SetTitle(s.Name)
+		s.menu.SetTooltip("")
 	}
 
 	return nil
 }
 
+// menuError surfaces a connection failure in the menu: the item is
+// unchecked, prefixed with a warning sign, and the error is shown as the
+// tooltip. Without this, connection failures (including host key
+// mismatches) are only visible in the logs.
+func (s *SSH) menuError(err error) {
+	notify("tubes: connection failed", s.Name+": "+err.Error())
+	if s.menu == nil {
+		return
+	}
+	s.menu.Uncheck()
+	s.menu.SetTitle("⚠ " + s.Name)
+	s.menu.SetTooltip(err.Error())
+}
+
 func (s *SSH) NewSession() (*ssh.Session, error) {
 	if s.Client == nil {
-		s.Connect()
+		if err := s.Connect(); err != nil {
+			return nil, err
+		}
 	}
 	return s.Client.NewSession()
 }
@@ -87,7 +118,7 @@ func (s *SSH) Dial(network, address string) (net.Conn, error) {
 		}
 	}
 
-	log.WithField("network", network).WithField("address", address).Debug("Dialing")
+	log.With("network", network, "address", address).Debug("Dialing")
 	return s.Client.Dial(network, address)
 }
 
@@ -97,15 +128,26 @@ func (s *SSH) Tunnel() error {
 	for _, t := range s.Tunnels {
 		t.SSH = s
 		t.Finalize()
-		log.WithField("tunnel", t).Debug("tunnel")
-		go t.Listen()
+		// Log the name, not the struct: Tunnel holds an *SSH back-pointer, so
+		// the whole value is cyclic and won't serialize cleanly.
+		log.With("tunnel", t.Name).Debug("tunnel")
+		go func() {
+			if err := t.Listen(); err != nil { //nolint:staticcheck // defensive: Listen never returns nil today
+				log.Error("tunnel listen failed", "error", err)
+			}
+		}()
 	}
 
 	for _, p := range s.SOCKS5s {
 		p.SSH = s
 		p.Finalize()
-		log.WithField("SOCKS5", p).Debug("SOCKS5")
-		go p.Listen()
+		// Log the name, not the struct: SOCKS5 holds an *SSH back-pointer.
+		log.With("SOCKS5", p.Name).Debug("SOCKS5")
+		go func() {
+			if err := p.Listen(); err != nil { //nolint:staticcheck // defensive: Listen never returns nil today
+				log.Error("SOCKS5 listen failed", "error", err)
+			}
+		}()
 	}
 
 	return nil
@@ -124,7 +166,7 @@ func (s *SSH) Close() {
 	}
 
 	if s.Client != nil {
-		s.Client.Close()
+		s.Client.Close() //nolint:errcheck // teardown
 	}
 
 	if s.menu != nil {
@@ -146,8 +188,8 @@ func (s *SSH) systray() {
 	}
 }
 
-func (s *SSH) logger(method string) *logrus.Entry {
-	return logrus.WithField("type", "SSH").WithField("method", method).WithField("ssh hostname", s.Hostname).WithField("ssh port", *s.Port)
+func (s *SSH) logger(method string) *slog.Logger {
+	return componentLogger(oslog.CategorySSH).With("type", "SSH", "method", method, "ssh hostname", s.Hostname, "ssh port", *s.Port)
 }
 
 func (s *SSH) handleClicks() {
@@ -155,12 +197,12 @@ func (s *SSH) handleClicks() {
 	for range s.menu.ClickedCh {
 		if s.menu.Checked() {
 			log.Info("Disconnecting")
-			s.Client.Close()
+			s.Client.Close() //nolint:errcheck // teardown
 			s.Client = nil
 			s.menu.Uncheck()
 		} else {
 			if err := s.Connect(); err != nil {
-				log.WithError(err).Error("Unable to connect")
+				log.Error("Unable to connect", "error", err)
 			}
 		}
 	}
@@ -168,17 +210,17 @@ func (s *SSH) handleClicks() {
 
 func DefaultSSHAuthMethods() []ssh.AuthMethod {
 	addr := os.Getenv("SSH_AUTH_SOCK")
-	log := logrus.WithField("function", "DefaultSSHAuthMethods").WithField("SSH_AUTH_SOCK", addr)
+	log := componentLogger(oslog.CategorySSH).With("function", "DefaultSSHAuthMethods", "SSH_AUTH_SOCK", addr)
 
 	sock, err := net.Dial("unix", addr)
 	if err != nil {
-		log.WithError(err).Fatal("Unable to connect to ssh agent")
+		fatal(log, "Unable to connect to ssh agent", "error", err)
 	}
 
 	agent := agent.NewClient(sock)
 	signers, err := agent.Signers()
 	if err != nil {
-		log.WithError(err).Fatal("Unable to get SSH Agent signers")
+		fatal(log, "Unable to get SSH Agent signers", "error", err)
 	}
 
 	// TODO: It'd be nice if the auths could be updated, especially if it could happen on failure rather than relying on timed polling.
